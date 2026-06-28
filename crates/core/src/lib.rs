@@ -919,18 +919,30 @@ fn analyze_full(
         config_candidates: &config_candidates,
     })?;
 
-    let FullAnalysisCoreOutput { core, metrics } = run_full_analysis_core(&FullAnalysisCoreInput {
-        config,
-        progress: &progress,
-        files,
-        workspaces,
-        root_pkg: root_pkg.as_ref(),
-        workspace_pkgs: &workspace_pkgs,
-        plugin_result: &plugin_result,
-        need_complexity,
-        collect_usages,
-    });
+    let FullAnalysisCoreOutput { mut core, metrics } =
+        run_full_analysis_core(&FullAnalysisCoreInput {
+            config,
+            progress: &progress,
+            files,
+            workspaces,
+            root_pkg: root_pkg.as_ref(),
+            workspace_pkgs: &workspace_pkgs,
+            plugin_result: &plugin_result,
+            need_complexity,
+            collect_usages,
+        });
     progress.finish();
+
+    // `ignoreExportsUsedInTests`: in production dead-code mode, rescue exports
+    // that are only referenced by test files (test usage is legitimate). The
+    // production graph excludes test files, so we harvest test → export
+    // references from a separate tests-included pass and drop matching
+    // unused-export / unused-type findings. Gated on production so non-production
+    // runs (which already analyze test files) skip the second pass.
+    if config.production && config.ignore_exports_used_in_tests {
+        let test_referenced_exports = harvest_test_referenced_exports(config);
+        analyze::rescue_exports_used_in_tests(&mut core.result, &test_referenced_exports);
+    }
 
     let profile = full_analysis_pipeline_profile(
         &PreludeTimings {
@@ -955,6 +967,36 @@ fn analyze_full(
         retain,
         retain_modules,
     ))
+}
+
+/// Build a tests-included module graph (production discovery disabled) and return
+/// the `(file_path, export_name)` set of exports referenced by test files, for the
+/// `ignoreExportsUsedInTests` rescue.
+///
+/// Runs a second analysis pass on a config clone with production mode off so test
+/// files are discovered and their references populated; only the resulting graph
+/// is consumed. Recursion into the rescue is impossible because the rescue gate
+/// requires `production == true`, which this clone disables.
+fn harvest_test_referenced_exports(
+    config: &ResolvedConfig,
+) -> rustc_hash::FxHashSet<(std::path::PathBuf, String)> {
+    let mut harvest_config = config.clone();
+    harvest_config.production = false;
+    harvest_config.quiet = true;
+    match analyze_full(&harvest_config, true, false, false, false) {
+        Ok(output) => output
+            .graph
+            .as_ref()
+            .map(analyze::collect_test_referenced_exports)
+            .unwrap_or_default(),
+        Err(error) => {
+            tracing::warn!(
+                "ignoreExportsUsedInTests: tests-included harvest pass failed: {error}; \
+                 leaving export findings unchanged"
+            );
+            rustc_hash::FxHashSet::default()
+        }
+    }
 }
 
 struct FullAnalysisCoreInput<'a> {

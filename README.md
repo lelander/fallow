@@ -746,6 +746,7 @@ Works out of the box. When you need to customize, create `.fallowrc.json` or run
   "ignoreDependencies": ["autoprefixer"],
   "ignoreUnresolvedImports": ["@example/icons", "@example/icons/**"],
   "ignoreExportsUsedInFile": true,
+  "ignoreExportsUsedInTests": true,
   "rules": {
     "unused-files": "error",
     "unused-exports": "warn",
@@ -1005,6 +1006,8 @@ Use a comma-separated issue-kind list when one line has multiple findings. The `
 Also supports JSDoc visibility tags (`/** @public */`, `/** @internal */`, `/** @beta */`, `/** @alpha */`) to suppress unused export reports for library APIs consumed externally. Use `/** @expected-unused -- <reason> */` when an export is intentionally unused today but should be reported once it becomes used.
 
 Set `ignoreExportsUsedInFile: true` when exported helpers should stay quiet while another symbol in the same file still references them, but should be reported once they become completely unreferenced. The `{ "type": true, "interface": true }` object form is accepted for knip parity; fallow groups type aliases and interfaces under one issue, so both type-kind fields behave identically. References inside the export specifier itself (`export { foo }`, `export default foo`) do not count as same-file uses.
+
+Set `ignoreExportsUsedInTests: true` when running in production mode (`production: { deadCode: true }`) and you want exports that are consumed only by test files to stay quiet. Production mode otherwise treats test files as out of scope, so an export used solely by a test would be reported as unused even though removing it would break the test. With this flag, a reference from a test/spec file keeps an export (or type-export) alive, while an export used nowhere at all — not by production code, not within its own file, and not by tests — is still reported. The flag is scoped to exports: a source file or dependency reachable only through tests is still treated as unused in production mode. It is a no-op outside production mode, where test files are already analyzed.
 
 ## Limitations
 

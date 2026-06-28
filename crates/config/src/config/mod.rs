@@ -160,6 +160,16 @@ pub struct FallowConfig {
     #[serde(default)]
     pub ignore_exports_used_in_file: IgnoreExportsUsedInFileConfig,
 
+    /// In production dead-code mode, treat a reference from a test/spec file as
+    /// keeping an export alive: an export used only by tests is not reported as
+    /// unused, while an export used nowhere (not by production code, not in its
+    /// own file, not by tests) is still flagged. Only exports and type-exports
+    /// are rescued; files, dependencies, and class/enum members still follow
+    /// production reachability. No-op outside production mode (test files are
+    /// already analyzed there). Default false.
+    #[serde(default)]
+    pub ignore_exports_used_in_tests: bool,
+
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub ignore_decorators: Vec<String>,
 
@@ -853,6 +863,43 @@ usedClassMembers = [
 
         assert!(!config.ignore_exports_used_in_file.suppresses(false));
         assert!(config.ignore_exports_used_in_file.suppresses(true));
+    }
+
+    #[test]
+    fn deserialize_ignore_exports_used_in_tests_defaults_false() {
+        let config: FallowConfig = serde_json::from_str(r"{}").unwrap();
+        assert!(!config.ignore_exports_used_in_tests);
+    }
+
+    #[test]
+    fn deserialize_ignore_exports_used_in_tests_json() {
+        let config: FallowConfig =
+            serde_json::from_str(r#"{"ignoreExportsUsedInTests":true}"#).unwrap();
+        assert!(config.ignore_exports_used_in_tests);
+    }
+
+    #[test]
+    fn deserialize_ignore_exports_used_in_tests_toml() {
+        let config: FallowConfig =
+            toml::from_str("ignoreExportsUsedInTests = true").expect("toml parses");
+        assert!(config.ignore_exports_used_in_tests);
+    }
+
+    #[test]
+    fn resolve_threads_ignore_exports_used_in_tests() {
+        let config = FallowConfig {
+            ignore_exports_used_in_tests: true,
+            ..Default::default()
+        }
+        .resolve(
+            std::path::PathBuf::from("/tmp/test"),
+            OutputFormat::Human,
+            1,
+            true,
+            true,
+            None,
+        );
+        assert!(config.ignore_exports_used_in_tests);
     }
 
     #[test]

@@ -2,6 +2,13 @@ use super::common::{create_config, fixture_path};
 use fallow_config::{FallowConfig, OutputFormat, RulesConfig};
 
 fn create_production_config(root: std::path::PathBuf) -> fallow_config::ResolvedConfig {
+    create_production_config_with_test_rescue(root, false)
+}
+
+fn create_production_config_with_test_rescue(
+    root: std::path::PathBuf,
+    ignore_exports_used_in_tests: bool,
+) -> fallow_config::ResolvedConfig {
     FallowConfig {
         schema: None,
         extends: vec![],
@@ -15,6 +22,7 @@ fn create_production_config(root: std::path::PathBuf) -> fallow_config::Resolved
         ignore_catalog_references: vec![],
         ignore_dependency_overrides: vec![],
         ignore_exports_used_in_file: fallow_config::IgnoreExportsUsedInFileConfig::default(),
+        ignore_exports_used_in_tests,
         used_class_members: vec![],
         ignore_decorators: vec![],
         duplicates: fallow_config::DuplicatesConfig::default(),
@@ -246,5 +254,81 @@ fn analyze_project_honors_per_analysis_dead_code_production() {
     assert!(
         !unused_file_names.contains(&"utils.test.ts".to_string()),
         "per-analysis production.deadCode=true should exclude *.test.ts from analyze_project, found: {unused_file_names:?}"
+    );
+}
+
+#[test]
+fn ignore_exports_used_in_tests_rescues_test_only_exports() {
+    let root = fixture_path("production-test-exports");
+    let config = create_production_config_with_test_rescue(root, true);
+    let results = fallow_core::analyze(&config).expect("analysis should succeed");
+
+    let unused_export_names: Vec<&str> = results
+        .unused_exports
+        .iter()
+        .map(|e| e.export.export_name.as_str())
+        .collect();
+
+    assert!(
+        !unused_export_names.contains(&"testOnlyHelper"),
+        "an export used only by a test should be rescued when ignoreExportsUsedInTests is on, found: {unused_export_names:?}"
+    );
+    assert!(
+        !unused_export_names.contains(&"liveHelper"),
+        "a production-used export is never unused, found: {unused_export_names:?}"
+    );
+    assert!(
+        unused_export_names.contains(&"deadHelper"),
+        "an export used nowhere (not by production, its own file, or tests) must still be flagged, found: {unused_export_names:?}"
+    );
+}
+
+#[test]
+fn ignore_exports_used_in_tests_off_still_flags_test_only_exports() {
+    let root = fixture_path("production-test-exports");
+    let config = create_production_config_with_test_rescue(root, false);
+    let results = fallow_core::analyze(&config).expect("analysis should succeed");
+
+    let unused_export_names: Vec<&str> = results
+        .unused_exports
+        .iter()
+        .map(|e| e.export.export_name.as_str())
+        .collect();
+
+    assert!(
+        unused_export_names.contains(&"testOnlyHelper"),
+        "with the flag off, a test-only export is still flagged in production mode, found: {unused_export_names:?}"
+    );
+    assert!(
+        unused_export_names.contains(&"deadHelper"),
+        "a genuinely-unused export is flagged regardless of the flag, found: {unused_export_names:?}"
+    );
+}
+
+#[test]
+fn ignore_exports_used_in_tests_does_not_rescue_files() {
+    // S1: a source file reachable only through a test stays an unused FILE in
+    // production mode even when the export-rescue flag is on. The flag rescues
+    // exports, never files.
+    let root = fixture_path("production-test-exports");
+    let config = create_production_config_with_test_rescue(root, true);
+    let results = fallow_core::analyze(&config).expect("analysis should succeed");
+
+    let unused_file_names: Vec<String> = results
+        .unused_files
+        .iter()
+        .map(|f| {
+            f.file
+                .path
+                .file_name()
+                .unwrap()
+                .to_string_lossy()
+                .to_string()
+        })
+        .collect();
+
+    assert!(
+        unused_file_names.contains(&"orphan.ts".to_string()),
+        "a file used only by tests must still be reported as unused in production mode, found: {unused_file_names:?}"
     );
 }

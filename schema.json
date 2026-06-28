@@ -86,6 +86,11 @@
       "$ref": "#/$defs/IgnoreExportsUsedInFileConfig",
       "default": false
     },
+    "ignoreExportsUsedInTests": {
+      "description": "In production dead-code mode, treat a reference from a test/spec file as\nkeeping an export alive: an export used only by tests is not reported as\nunused, while an export used nowhere (not by production code, not in its\nown file, not by tests) is still flagged. Only exports and type-exports\nare rescued; files, dependencies, and class/enum members still follow\nproduction reachability. No-op outside production mode (test files are\nalready analyzed there). Default false.",
+      "type": "boolean",
+      "default": false
+    },
     "ignoreDecorators": {
       "type": "array",
       "items": {

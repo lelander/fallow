@@ -789,6 +789,65 @@ pub fn find_dead_code_full(
     results
 }
 
+/// Collect `(file_path, export_name)` for every export referenced by at least
+/// one test/spec file in `graph`.
+///
+/// Backs the `ignoreExportsUsedInTests` rescue: in production dead-code mode the
+/// production analysis graph excludes test files, so a production export consumed
+/// only by tests looks unused. The `graph` passed here is a *tests-included*
+/// graph (built with production discovery disabled), so test → export references
+/// exist; references on re-export origins are populated, so barrel-indirected
+/// test usage is covered too. The set keys on the absolute graph-node path, which
+/// matches `UnusedExport::path`.
+pub(crate) fn collect_test_referenced_exports(
+    graph: &ModuleGraph,
+) -> FxHashSet<(std::path::PathBuf, String)> {
+    let mut set: FxHashSet<(std::path::PathBuf, String)> = FxHashSet::default();
+    for module in &graph.modules {
+        for export in &module.exports {
+            let referenced_by_test = export.references.iter().any(|reference| {
+                graph
+                    .modules
+                    .get(reference.from_file.0 as usize)
+                    .is_some_and(|from| predicates::is_test_or_spec_file(&from.path))
+            });
+            if referenced_by_test {
+                set.insert((module.path.clone(), export.name.to_string()));
+            }
+        }
+    }
+    set
+}
+
+/// Drop `unused-export` / `unused-type` findings whose export is referenced by a
+/// test file (per [`collect_test_referenced_exports`]).
+///
+/// Exports (and type-exports) used only by tests are legitimate in production
+/// dead-code mode and must not be reported. Files, dependencies, and class/enum
+/// members are intentionally NOT rescued — test usage does not make those "live"
+/// in production. An export used nowhere (not by production code, not in its own
+/// file, not by tests) is absent from the set and stays flagged.
+pub(crate) fn rescue_exports_used_in_tests(
+    results: &mut AnalysisResults,
+    test_referenced_exports: &FxHashSet<(std::path::PathBuf, String)>,
+) {
+    if test_referenced_exports.is_empty() {
+        return;
+    }
+    results.unused_exports.retain(|finding| {
+        !test_referenced_exports.contains(&(
+            finding.export.path.clone(),
+            finding.export.export_name.clone(),
+        ))
+    });
+    results.unused_types.retain(|finding| {
+        !test_referenced_exports.contains(&(
+            finding.export.path.clone(),
+            finding.export.export_name.clone(),
+        ))
+    });
+}
+
 /// Inputs to the dead-code setup-and-detect phase: the pre-run-shared context
 /// plus the raw plugin result the iconify augmentation may extend.
 struct SetupAndDetectInput<'a, 'm> {

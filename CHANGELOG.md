@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **`ignoreExportsUsedInTests` config option.** In production dead-code mode
+  (`production: { deadCode: true }`), an export consumed only by test files was
+  reported as unused because production mode excludes test files from analysis.
+  Set `ignoreExportsUsedInTests: true` so a reference from a test/spec file keeps
+  an export (or type-export) alive, while an export used nowhere at all — not by
+  production code, not within its own file, and not by tests — is still flagged.
+  The rescue is scoped to exports: source files and dependencies reachable only
+  through tests stay reported as unused. The option is additive and default-off,
+  and is a no-op outside production mode (test files are already analyzed there).
+
 ### Changed
 
 - **`fallow dupes` now ignores test and mock files by default.** Duplicate-code

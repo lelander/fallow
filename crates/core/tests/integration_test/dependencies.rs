@@ -921,6 +921,7 @@ fn ignore_patterns_applied_to_workspace_package_json_for_unused_deps() {
         ignore_catalog_references: vec![],
         ignore_dependency_overrides: vec![],
         ignore_exports_used_in_file: fallow_config::IgnoreExportsUsedInFileConfig::default(),
+        ignore_exports_used_in_tests: false,
         used_class_members: vec![],
         ignore_decorators: vec![],
         duplicates: fallow_config::DuplicatesConfig::default(),

@@ -62,7 +62,7 @@ pub struct IgnoreExportRule {
 }
 
 /// `IgnoreExportRule` with the glob pre-compiled into a matcher.
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub struct CompiledIgnoreExportRule {
     pub matcher: globset::GlobMatcher,
     pub exports: Vec<String>,
@@ -80,7 +80,7 @@ pub struct IgnoreCatalogReferenceRule {
 }
 
 /// `IgnoreCatalogReferenceRule` with the optional consumer glob pre-compiled.
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub struct CompiledIgnoreCatalogReferenceRule {
     pub package: String,
     pub catalog: Option<String>,
@@ -118,7 +118,7 @@ pub struct IgnoreDependencyOverrideRule {
 }
 
 /// `IgnoreDependencyOverrideRule` ready for matching.
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub struct CompiledIgnoreDependencyOverrideRule {
     pub package: String,
     pub source: Option<String>,
@@ -150,14 +150,14 @@ pub struct ConfigOverride {
 }
 
 /// Resolved override with pre-compiled glob matchers.
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub struct ResolvedOverride {
     pub matchers: Vec<globset::GlobMatcher>,
     pub rules: PartialRulesConfig,
 }
 
 /// Fully resolved configuration with all globs pre-compiled.
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub struct ResolvedConfig {
     pub root: PathBuf,
     pub entry_patterns: Vec<String>,
@@ -175,6 +175,9 @@ pub struct ResolvedConfig {
     pub compiled_ignore_catalog_references: Vec<CompiledIgnoreCatalogReferenceRule>,
     pub compiled_ignore_dependency_overrides: Vec<CompiledIgnoreDependencyOverrideRule>,
     pub ignore_exports_used_in_file: IgnoreExportsUsedInFileConfig,
+    /// See [`FallowConfig::ignore_exports_used_in_tests`]. Only meaningful when
+    /// `production` is true; a no-op otherwise (test files are already analyzed).
+    pub ignore_exports_used_in_tests: bool,
     pub used_class_members: Vec<UsedClassMemberRule>,
     pub ignore_decorators: Vec<String>,
     pub duplicates: DuplicatesConfig,
@@ -603,6 +606,7 @@ impl FallowConfig {
             compiled_ignore_catalog_references: compiled_ignores.catalog_references,
             compiled_ignore_dependency_overrides: compiled_ignores.dependency_overrides,
             ignore_exports_used_in_file: self.ignore_exports_used_in_file,
+            ignore_exports_used_in_tests: self.ignore_exports_used_in_tests,
             used_class_members: self.used_class_members,
             ignore_decorators: self.ignore_decorators,
             duplicates: self.duplicates,
@@ -698,6 +702,7 @@ mod tests {
             ignore_catalog_references: vec![],
             ignore_dependency_overrides: vec![],
             ignore_exports_used_in_file: IgnoreExportsUsedInFileConfig::default(),
+            ignore_exports_used_in_tests: false,
             used_class_members: vec![],
             ignore_decorators: vec![],
             duplicates: DuplicatesConfig::default(),
@@ -749,6 +754,7 @@ mod tests {
             ignore_catalog_references: vec![],
             ignore_dependency_overrides: vec![],
             ignore_exports_used_in_file: IgnoreExportsUsedInFileConfig::default(),
+            ignore_exports_used_in_tests: false,
             used_class_members: vec![],
             ignore_decorators: vec![],
             duplicates: DuplicatesConfig::default(),
@@ -811,6 +817,7 @@ mod tests {
             ignore_catalog_references: vec![],
             ignore_dependency_overrides: vec![],
             ignore_exports_used_in_file: IgnoreExportsUsedInFileConfig::default(),
+            ignore_exports_used_in_tests: false,
             used_class_members: vec![],
             ignore_decorators: vec![],
             duplicates: DuplicatesConfig::default(),
@@ -881,6 +888,7 @@ mod tests {
             ignore_catalog_references: vec![],
             ignore_dependency_overrides: vec![],
             ignore_exports_used_in_file: IgnoreExportsUsedInFileConfig::default(),
+            ignore_exports_used_in_tests: false,
             used_class_members: vec![],
             ignore_decorators: vec![],
             duplicates: DuplicatesConfig::default(),
@@ -983,6 +991,7 @@ mod tests {
             ignore_catalog_references: vec![],
             ignore_dependency_overrides: vec![],
             ignore_exports_used_in_file: IgnoreExportsUsedInFileConfig::default(),
+            ignore_exports_used_in_tests: false,
             used_class_members: vec![],
             ignore_decorators: vec![],
             duplicates: DuplicatesConfig::default(),
@@ -1044,6 +1053,7 @@ mod tests {
             ignore_catalog_references: vec![],
             ignore_dependency_overrides: vec![],
             ignore_exports_used_in_file: IgnoreExportsUsedInFileConfig::default(),
+            ignore_exports_used_in_tests: false,
             used_class_members: vec![],
             ignore_decorators: vec![],
             duplicates: DuplicatesConfig::default(),

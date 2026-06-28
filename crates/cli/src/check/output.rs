@@ -220,6 +220,7 @@ mod tests {
             compiled_ignore_catalog_references: vec![],
             compiled_ignore_dependency_overrides: vec![],
             ignore_exports_used_in_file: fallow_config::IgnoreExportsUsedInFileConfig::default(),
+            ignore_exports_used_in_tests: false,
             used_class_members: vec![],
             ignore_decorators: vec![],
             duplicates: fallow_config::DuplicatesConfig::default(),

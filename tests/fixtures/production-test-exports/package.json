@@ -1,0 +1,9 @@
+{
+  "name": "production-test-exports",
+  "main": "src/index.ts",
+  "scripts": {
+    "start": "node src/index.ts",
+    "build": "tsc",
+    "test": "jest"
+  }
+}
