@@ -973,30 +973,72 @@ fn analyze_full(
 /// the `(file_path, export_name)` set of exports referenced by test files, for the
 /// `ignoreExportsUsedInTests` rescue.
 ///
-/// Runs a second analysis pass on a config clone with production mode off so test
-/// files are discovered and their references populated; only the resulting graph
-/// is consumed. Recursion into the rescue is impossible because the rescue gate
-/// requires `production == true`, which this clone disables.
+/// This is a **graph-only** pass: discovery (test-inclusive, production off),
+/// plugin detection, parse, import resolution, and graph construction — but NOT
+/// the dead-code detectors or output assembly, which the rescue never reads.
+/// Parse hits the extraction cache the production pass already populated, so the
+/// marginal cost over the production run is discovery + resolve + graph over the
+/// test-inclusive file set; the detector phase (the bulk of a second full pass)
+/// is skipped entirely. The harvest must build its own graph rather than reuse
+/// the production graph because that graph deliberately excludes test files (so
+/// the ~20 reachability-gated detectors stay production-scoped); the re-export /
+/// barrel reference precision the rescue depends on is exactly the graph's
+/// reference-resolution machinery, so it is reused here rather than re-derived.
 fn harvest_test_referenced_exports(
     config: &ResolvedConfig,
 ) -> rustc_hash::FxHashSet<(std::path::PathBuf, String)> {
     let mut harvest_config = config.clone();
     harvest_config.production = false;
     harvest_config.quiet = true;
-    match analyze_full(&harvest_config, true, false, false, false) {
-        Ok(output) => output
-            .graph
-            .as_ref()
-            .map(analyze::collect_test_referenced_exports)
-            .unwrap_or_default(),
+
+    let AnalysisSetup {
+        progress,
+        project,
+        root_pkg,
+        config_candidates,
+        ..
+    } = run_analysis_setup(&harvest_config);
+    let files = project.files();
+    let workspaces = project.workspaces();
+    let workspace_pkgs = load_workspace_packages(workspaces);
+
+    let plugin_result = match run_plugins_and_scripts(&PluginScriptInput {
+        config: &harvest_config,
+        progress: &progress,
+        files,
+        workspaces,
+        root_pkg: root_pkg.as_ref(),
+        workspace_pkgs: &workspace_pkgs,
+        config_candidates: &config_candidates,
+    }) {
+        Ok((plugin_result, _, _)) => plugin_result,
         Err(error) => {
             tracing::warn!(
-                "ignoreExportsUsedInTests: tests-included harvest pass failed: {error}; \
-                 leaving export findings unchanged"
+                "ignoreExportsUsedInTests: harvest pass failed during plugin detection: \
+                 {error}; leaving export findings unchanged"
             );
-            rustc_hash::FxHashSet::default()
+            return rustc_hash::FxHashSet::default();
         }
-    }
+    };
+
+    let AnalysisParseOutput { modules, .. } =
+        parse_analysis_modules(&harvest_config, files, false, Instant::now());
+
+    let shared = AnalysisCoreSharedInput {
+        config: &harvest_config,
+        progress: &progress,
+        files,
+        workspaces,
+        root_pkg: root_pkg.as_ref(),
+        workspace_pkgs: &workspace_pkgs,
+        plugin_result: &plugin_result,
+    };
+    let entry_points = discover_analysis_entry_points(&shared);
+    let resolved = resolve_analysis_imports_timed(&shared, &modules);
+    let graph = build_analysis_graph_timed(&shared, &resolved.resolved, &entry_points, &modules);
+    progress.finish();
+
+    analyze::collect_test_referenced_exports(&graph.graph)
 }
 
 struct FullAnalysisCoreInput<'a> {
